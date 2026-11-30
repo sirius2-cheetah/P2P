@@ -8,14 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
-  <!-- 軽量QRコード生成ライブラリ (CDN) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --bg-base: #070b14;
-      --bg-surface: rgba(17, 25, 43, 0.72);
-      --bg-card: rgba(24, 35, 58, 0.65);
-      --bg-input: rgba(10, 15, 28, 0.85);
+      --bg-surface: rgba(17, 25, 43, 0.75);
+      --bg-card: rgba(24, 35, 58, 0.68);
+      --bg-input: rgba(10, 15, 28, 0.88);
       --border-subtle: rgba(148, 163, 184, 0.16);
       --border-accent: rgba(56, 189, 248, 0.45);
       --text-primary: #f1f5f9;
@@ -55,7 +54,6 @@
         radial-gradient(circle at 50% 90%, rgba(52, 211, 153, 0.09) 0%, transparent 50%);
     }
 
-    /* 背景グリッド装飾 */
     body::before {
       content: "";
       position: fixed;
@@ -77,14 +75,13 @@
       gap: 22px;
     }
 
-    /* ヘッダー */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 12px;
-      padding: 4px 4px;
+      padding: 4px;
     }
 
     .brand {
@@ -156,7 +153,6 @@
       box-shadow: 0 0 8px var(--accent-emerald);
     }
 
-    /* モード切替タブ */
     .mode-switcher {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -197,7 +193,6 @@
       box-shadow: 0 4px 16px rgba(15, 23, 42, 0.45);
     }
 
-    /* メインカード */
     .card {
       background: var(--bg-surface);
       backdrop-filter: blur(18px);
@@ -215,6 +210,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
     .step-num {
@@ -237,7 +233,6 @@
       color: var(--text-primary);
     }
 
-    /* ドロップゾーン */
     .dropzone {
       border: 2px dashed rgba(56, 189, 248, 0.35);
       border-radius: var(--radius-lg);
@@ -278,7 +273,6 @@
       color: var(--text-secondary);
     }
 
-    /* 選択済みファイルリスト */
     .file-list {
       display: flex;
       flex-direction: column;
@@ -330,7 +324,6 @@
       flex-shrink: 0;
     }
 
-    /* ボタン共通 */
     .btn {
       appearance: none;
       border: none;
@@ -393,7 +386,6 @@
       border-radius: 9px;
     }
 
-    /* 共有リンク＆QRボックス */
     .share-panel {
       background: rgba(10, 15, 28, 0.72);
       border: 1px solid rgba(56, 189, 248, 0.28);
@@ -450,9 +442,18 @@
       width: 128px;
       height: 128px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
     }
 
-    /* 入力フィールド */
+    .qr-fallback {
+      color: #334155;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-align: center;
+      line-height: 1.4;
+      padding: 4px;
+    }
+
     .input-group {
       display: flex;
       gap: 8px;
@@ -477,7 +478,6 @@
       border-color: var(--accent-cyan);
     }
 
-    /* 転送ステータス・プログレス */
     .transfer-box {
       background: rgba(15, 23, 42, 0.8);
       border: 1px solid rgba(52, 211, 153, 0.35);
@@ -502,7 +502,7 @@
       width: 0%;
       background: var(--gradient-emerald);
       border-radius: 999px;
-      transition: width 0.15s linear;
+      transition: width 0.12s linear;
       box-shadow: 0 0 14px rgba(52, 211, 153, 0.5);
     }
 
@@ -527,6 +527,7 @@
       background: rgba(30, 41, 59, 0.65);
       border: 1px solid var(--border-subtle);
       color: var(--text-secondary);
+      line-height: 1.5;
     }
 
     .status-banner.info {
@@ -599,7 +600,6 @@
 </head>
 <body>
   <div class="container">
-    <!-- ヘッダー -->
     <header>
       <a href="./" class="brand">
         <div class="brand-icon" aria-hidden="true">
@@ -618,7 +618,6 @@
       </div>
     </header>
 
-    <!-- モード切替 -->
     <div class="mode-switcher" role="tablist">
       <button id="tabSend" class="mode-btn active" type="button" onclick="switchMode('send')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -782,13 +781,12 @@
 
   <script>
     // =========================================================================
-    // 設定定数
+    // 設定定数（高速転送チューニング済み）
     // =========================================================================
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyaiAF5iKZs5fQ9k4TYp2nwEOXyXLWFf3iDf4WxlMvQaQBxlUcLpYBdeL_8cEf14q3R/exec";
     const SHORT_DOMAIN = "https://短縮.top";
     const PUBLIC_APP_URL = window.location.origin + window.location.pathname;
 
-    // WebRTC STUNサーバー (NAT越え用)
     const RTC_CONFIG = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
@@ -797,20 +795,21 @@
       ]
     };
 
-    const CHUNK_SIZE = 256 * 1024; // 256KBチャンク（64KBから拡大）
-    const BUFFER_HIGH_WATERMARK = 12 * 1024 * 1024; // 12MBバッファ上限
-    
-    // グローバル状態
+    const CHUNK_SIZE = 256 * 1024;               // 256KBチャンク（スループット最適化）
+    const BUFFER_HIGH_WATERMARK = 16 * 1024 * 1024; // 16MB送信バッファ上限
+    const BUFFER_LOW_THRESHOLD = 4 * 1024 * 1024;   // 4MBで送信再開
+    const UI_UPDATE_INTERVAL_MS = 100;           // 進捗バー描画の間引き間隔（0.1秒）
+
     let pc = null;
     let dataChannel = null;
     let selectedFiles = [];
     let isTransferring = false;
 
-    // 受信側状態
     let recvMeta = null;
     let recvBuffers = [];
     let recvBytes = 0;
     let recvStartTime = 0;
+    let lastRecvUiTime = 0;
 
     // =========================================================================
     // 初期化：URLハッシュ（#o=... / #a=...）自動検出
@@ -825,7 +824,6 @@
         document.getElementById("recvManualBox").classList.add("hidden");
         await startReceiverFromCompressedOffer(compressedOffer);
       } else if (hash.startsWith("#a=")) {
-        // 応答リンクを直接踏んだ場合はクリップボード補助用に表示
         switchMode("send");
         document.getElementById("answerPasteInput").value = window.location.href;
         showBanner("sendStatusBanner", "応答URLを検出しました。元の送信タブにこのURLを貼り付けて「接続して送信開始」を押してください。", "info");
@@ -863,13 +861,11 @@
       return bytes;
     }
 
-    // SDPから冗長な行を削ってサイズを最小化
     function minifySdp(sdp) {
       return sdp
         .split(/\r?\n/)
         .filter(line => {
           if (!line) return false;
-          // 接続に不要な拡張ヘッダを間引いて圧縮率向上
           if (line.startsWith("a=extmap:")) return false;
           if (line.startsWith("a=msid-semantic:")) return false;
           return true;
@@ -921,18 +917,20 @@
     }
 
     // =========================================================================
-    // 短縮.top (GAS API) 連携：短縮URL作成 & スラッグ解決
+    // 短縮.top (GAS API) 連携（有効期限2時間タグ自動付与）
     // =========================================================================
     async function shortenWithTanshukuTop(longUrl, memoLabel) {
       try {
-        // GASのCORS仕様に対応するため text/plain でJSONをPOST
+        const baseMemo = memoLabel || "file.短縮.top P2Pシグナリング";
+        const taggedMemo = baseMemo.includes("[TTL:2H]") ? baseMemo : `${baseMemo} [TTL:2H]`;
+
         const res = await fetch(GAS_API_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "create",
             url: longUrl,
-            memo: memoLabel || "file.短縮.top P2Pシグナリング"
+            memo: taggedMemo
           })
         });
         const data = await res.json();
@@ -951,7 +949,6 @@
 
     async function resolveShortUrlIfNeeded(inputStr) {
       const val = inputStr.trim();
-      // 短縮.top のURL形式（xn--1hv467f.top または 短縮.top）を検出
       const match = val.match(/^https?:\/\/(?:短縮\.top|xn--1hv467f\.top)\/([a-zA-Z0-9_-]{4,40})\/?$/i);
       if (!match) {
         return val;
@@ -960,7 +957,7 @@
       const res = await fetch(`${GAS_API_URL}?action=resolve&slug=${encodeURIComponent(slug)}`);
       const data = await res.json();
       if (!data || !data.ok || !data.url) {
-        throw new Error("短縮URLの解決に失敗しました（期限切れまたは無効なIDです）");
+        throw new Error("短縮URLの解決に失敗しました（有効期限2時間切れ、または無効なIDです）");
       }
       return data.url;
     }
@@ -1034,6 +1031,7 @@
       step2.classList.remove("hidden");
       document.getElementById("offerLoading").classList.remove("hidden");
       document.getElementById("offerSharePanel").classList.add("hidden");
+      document.getElementById("sendStatusBanner").classList.add("hidden");
 
       try {
         if (pc) {
@@ -1041,7 +1039,6 @@
         }
         pc = new RTCPeerConnection(RTC_CONFIG);
 
-        // DataChannel作成
         dataChannel = pc.createDataChannel("file-transfer", { ordered: true });
         dataChannel.binaryType = "arraybuffer";
         setupSenderDataChannel(dataChannel);
@@ -1053,7 +1050,6 @@
         const compressedOffer = await compressSignal(pc.localDescription);
         const rawOfferUrl = `${PUBLIC_APP_URL}#o=${compressedOffer}`;
 
-        // 短縮.top で短縮URL発行を試行
         const shortRes = await shortenWithTanshukuTop(rawOfferUrl, `P2P送信招待 (${files.length}件)`);
 
         document.getElementById("offerLoading").classList.add("hidden");
@@ -1064,13 +1060,13 @@
         renderQrCode("offerQr", targetUrl);
 
         if (shortRes.ok) {
-          document.getElementById("offerShortBadge").textContent = "短縮.top 発行済み";
+          document.getElementById("offerShortBadge").textContent = "短縮.top 発行済み (2時間有効)";
           document.getElementById("offerModeNote").textContent =
-            `短縮URL (${shortRes.shortUrl}) を発行しました。未アクセスの場合は5日で自動削除されます。`;
+            `短縮URL (${shortRes.shortUrl}) を発行しました。このリンクは2時間後に自動削除されます。`;
         } else {
           document.getElementById("offerShortBadge").textContent = "直接圧縮URLモード";
           document.getElementById("offerModeNote").textContent =
-            `短縮APIのレート制限または通信状況により、圧縮済み直接URLを生成しました（そのまま共有可能です）。`;
+            "圧縮済み直接URLを生成しました（そのままコピーして共有可能です）。";
         }
       } catch (err) {
         document.getElementById("offerLoading").classList.add("hidden");
@@ -1128,7 +1124,7 @@
 
     function setupSenderDataChannel(channel) {
       channel.onopen = async () => {
-        showBanner("sendStatusBanner", "P2P直通接続が確立しました！ファイル転送を開始します...", "success");
+        showBanner("sendStatusBanner", "P2P直通接続が確立しました！高速ファイル転送を開始します...", "success");
         await sendAllFilesSequentially();
       };
 
@@ -1154,7 +1150,6 @@
         await sendSingleFile(file, i + 1, selectedFiles.length);
       }
 
-      // 全ファイル完了通知
       dataChannel.send(JSON.stringify({ type: "all-done" }));
       isTransferring = false;
       showBanner("sendStatusBanner", `全 ${selectedFiles.length} ファイルのP2P直接転送が完了しました！`, "success");
@@ -1165,7 +1160,7 @@
         try {
           document.getElementById("sendCurrentFileName").textContent =
             `[${index}/${totalCount}] ${file.name}`;
-          
+
           dataChannel.send(JSON.stringify({
             type: "meta",
             name: file.name,
@@ -1173,56 +1168,49 @@
             mime: file.type || "application/octet-stream"
           }));
 
-      let offset = 0;
-      const startTime = performance.now();
-      dataChannel.bufferedAmountLowThreshold = 4 * 1024 * 1024;
+          let offset = 0;
+          const startTime = performance.now();
+          let lastUiTime = 0;
+          dataChannel.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
 
-      let nextBufferPromise = offset < file.size
-        ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
-        : null;
-
-      const pump = async () => {
-        while (offset < file.size && nextBufferPromise) {
-          if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
-            dataChannel.onbufferedamountlow = () => {
-              dataChannel.onbufferedamountlow = null;
-              pump();
-            };
-            return;
-          }
-
-          const currentBuf = await nextBufferPromise;
-          offset += currentBuf.byteLength;
-
-          // 送信中に次のチャンクを先読み
-          nextBufferPromise = offset < file.size
+          let nextBufferPromise = offset < file.size
             ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
             : null;
 
-          dataChannel.send(currentBuf);
+          const pump = async () => {
+            while (offset < file.size && nextBufferPromise) {
+              if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
+                dataChannel.onbufferedamountlow = () => {
+                  dataChannel.onbufferedamountlow = null;
+                  pump();
+                };
+                return;
+              }
 
-          updateProgressUI(
-            "sendProgressFill",
-            "sendPercentText",
-            "sendBytesText",
-            "sendSpeedText",
-            offset,
-            file.size,
-            startTime
-          );
-        }
+              const currentBuf = await nextBufferPromise;
+              offset += currentBuf.byteLength;
 
-        dataChannel.send(JSON.stringify({ type: "eof" }));
-        resolve();
-      };
+              nextBufferPromise = offset < file.size
+                ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
+                : null;
 
-      await pump();
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-            // ファイル終端マーカー
+              dataChannel.send(currentBuf);
+
+              const now = performance.now();
+              if (now - lastUiTime >= UI_UPDATE_INTERVAL_MS || offset >= file.size) {
+                lastUiTime = now;
+                updateProgressUI(
+                  "sendProgressFill",
+                  "sendPercentText",
+                  "sendBytesText",
+                  "sendSpeedText",
+                  offset,
+                  file.size,
+                  startTime
+                );
+              }
+            }
+
             dataChannel.send(JSON.stringify({ type: "eof" }));
             resolve();
           };
@@ -1262,6 +1250,7 @@
       stepEl.classList.remove("hidden");
       document.getElementById("answerLoading").classList.remove("hidden");
       document.getElementById("answerSharePanel").classList.add("hidden");
+      document.getElementById("recvStatusBanner").classList.add("hidden");
 
       try {
         const offerDesc = await decompressSignal(compressedOffer);
@@ -1295,9 +1284,9 @@
         renderQrCode("answerQr", targetUrl);
 
         if (shortRes.ok) {
-          document.getElementById("answerShortBadge").textContent = "短縮.top 発行済み";
+          document.getElementById("answerShortBadge").textContent = "短縮.top 発行済み (2時間有効)";
           document.getElementById("answerModeNote").textContent =
-            `返信用短縮URL (${shortRes.shortUrl}) を発行しました。コピーして送信側に渡してください。`;
+            `返信用短縮URL (${shortRes.shortUrl}) を発行しました（2時間後に自動削除）。コピーして送信側に渡してください。`;
         } else {
           document.getElementById("answerShortBadge").textContent = "直接圧縮URLモード";
           document.getElementById("answerModeNote").textContent =
@@ -1325,6 +1314,7 @@
             recvBuffers = [];
             recvBytes = 0;
             recvStartTime = performance.now();
+            lastRecvUiTime = 0;
             document.getElementById("recvCurrentFileName").textContent = msg.name;
             updateProgressUI(
               "recvProgressFill",
@@ -1336,6 +1326,15 @@
               recvStartTime
             );
           } else if (msg.type === "eof" && recvMeta) {
+            updateProgressUI(
+              "recvProgressFill",
+              "recvPercentText",
+              "recvBytesText",
+              "recvSpeedText",
+              recvMeta.size,
+              recvMeta.size,
+              recvStartTime
+            );
             finalizeReceivedFile(recvMeta, recvBuffers);
             recvMeta = null;
             recvBuffers = [];
@@ -1343,19 +1342,22 @@
             showBanner("recvStatusBanner", "すべてのファイルの受信・保存が完了しました！", "success");
           }
         } else {
-          // バイナリチャンク受信
           recvBuffers.push(event.data);
           recvBytes += event.data.byteLength;
           if (recvMeta) {
-            updateProgressUI(
-              "recvProgressFill",
-              "recvPercentText",
-              "recvBytesText",
-              "recvSpeedText",
-              recvBytes,
-              recvMeta.size,
-              recvStartTime
-            );
+            const now = performance.now();
+            if (now - lastRecvUiTime >= UI_UPDATE_INTERVAL_MS || recvBytes >= recvMeta.size) {
+              lastRecvUiTime = now;
+              updateProgressUI(
+                "recvProgressFill",
+                "recvPercentText",
+                "recvBytesText",
+                "recvSpeedText",
+                recvBytes,
+                recvMeta.size,
+                recvStartTime
+              );
+            }
           }
         }
       };
@@ -1365,7 +1367,6 @@
       const blob = new Blob(buffers, { type: meta.mime });
       const blobUrl = URL.createObjectURL(blob);
 
-      // 自動ダウンロードトリガー
       const a = document.createElement("a");
       a.href = blobUrl;
       a.download = meta.name;
@@ -1373,7 +1374,6 @@
       a.click();
       document.body.removeChild(a);
 
-      // 完了リストにも追加（再ダウンロード可能）
       const box = document.getElementById("receivedFilesBox");
       const list = document.getElementById("receivedFileList");
       box.classList.remove("hidden");
@@ -1404,22 +1404,33 @@
       document.getElementById(bytesId).textContent = `${formatBytes(current)} / ${formatBytes(total)}`;
 
       const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
-      const mbPerSec = (current / (1024 * 1024)) / elapsedSec;
-      document.getElementById(speedId).textContent = `${mbPerSec.toFixed(1)} MB/s`;
+      const bytesPerSec = current / elapsedSec;
+      const mbPerSec = bytesPerSec / (1024 * 1024);
+
+      if (current < total && bytesPerSec > 0) {
+        const remainSec = Math.ceil((total - current) / bytesPerSec);
+        document.getElementById(speedId).textContent = `${mbPerSec.toFixed(1)} MB/s (残り約${remainSec}秒)`;
+      } else {
+        document.getElementById(speedId).textContent = `${mbPerSec.toFixed(1)} MB/s`;
+      }
     }
 
     function renderQrCode(elementId, text) {
       const el = document.getElementById(elementId);
       el.innerHTML = "";
-      if (typeof QRCode !== "undefined") {
-        new QRCode(el, {
-          text: text,
-          width: 108,
-          height: 108,
-          colorDark: "#070b14",
-          colorLight: "#ffffff",
-          correctLevel: QRCode.CorrectLevel.L
-        });
+      try {
+        if (typeof QRCode !== "undefined") {
+          new QRCode(el, {
+            text: text,
+            width: 108,
+            height: 108,
+            colorDark: "#070b14",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.L
+          });
+        }
+      } catch (qrErr) {
+        el.innerHTML = `<div class="qr-fallback">URL長超過のため<br>QR省略<br>(コピー共有可)</div>`;
       }
     }
 
