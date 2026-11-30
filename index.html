@@ -797,9 +797,9 @@
       ]
     };
 
-    const CHUNK_SIZE = 64 * 1024; // 64KBチャンク
-    const BUFFER_HIGH_WATERMARK = 4 * 1024 * 1024; // 4MBバッファ上限
-
+    const CHUNK_SIZE = 256 * 1024; // 256KBチャンク（64KBから拡大）
+    const BUFFER_HIGH_WATERMARK = 12 * 1024 * 1024; // 12MBバッファ上限
+    
     // グローバル状態
     let pc = null;
     let dataChannel = null;
@@ -1165,8 +1165,7 @@
         try {
           document.getElementById("sendCurrentFileName").textContent =
             `[${index}/${totalCount}] ${file.name}`;
-
-          // メタデータ送信
+          
           dataChannel.send(JSON.stringify({
             type: "meta",
             name: file.name,
@@ -1174,36 +1173,55 @@
             mime: file.type || "application/octet-stream"
           }));
 
-          let offset = 0;
-          const startTime = performance.now();
-          dataChannel.bufferedAmountLowThreshold = CHUNK_SIZE * 4;
+      let offset = 0;
+      const startTime = performance.now();
+      dataChannel.bufferedAmountLowThreshold = 4 * 1024 * 1024;
 
-          const pump = async () => {
-            while (offset < file.size) {
-              if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
-                dataChannel.onbufferedamountlow = () => {
-                  dataChannel.onbufferedamountlow = null;
-                  pump();
-                };
-                return;
-              }
+      let nextBufferPromise = offset < file.size
+        ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
+        : null;
 
-              const slice = file.slice(offset, offset + CHUNK_SIZE);
-              const buf = await slice.arrayBuffer();
-              dataChannel.send(buf);
-              offset += buf.byteLength;
+      const pump = async () => {
+        while (offset < file.size && nextBufferPromise) {
+          if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
+            dataChannel.onbufferedamountlow = () => {
+              dataChannel.onbufferedamountlow = null;
+              pump();
+            };
+            return;
+          }
 
-              updateProgressUI(
-                "sendProgressFill",
-                "sendPercentText",
-                "sendBytesText",
-                "sendSpeedText",
-                offset,
-                file.size,
-                startTime
-              );
-            }
+          const currentBuf = await nextBufferPromise;
+          offset += currentBuf.byteLength;
 
+          // 送信中に次のチャンクを先読み
+          nextBufferPromise = offset < file.size
+            ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
+            : null;
+
+          dataChannel.send(currentBuf);
+
+          updateProgressUI(
+            "sendProgressFill",
+            "sendPercentText",
+            "sendBytesText",
+            "sendSpeedText",
+            offset,
+            file.size,
+            startTime
+          );
+        }
+
+        dataChannel.send(JSON.stringify({ type: "eof" }));
+        resolve();
+      };
+
+      await pump();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
             // ファイル終端マーカー
             dataChannel.send(JSON.stringify({ type: "eof" }));
             resolve();
