@@ -781,7 +781,7 @@
 
   <script>
     // =========================================================================
-    // 設定定数（高速転送チューニング済み）
+    // 設定定数（WebRTC SCTP安全上限・高スループット両立設定）
     // =========================================================================
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyaiAF5iKZs5fQ9k4TYp2nwEOXyXLWFf3iDf4WxlMvQaQBxlUcLpYBdeL_8cEf14q3R/exec";
     const SHORT_DOMAIN = "https://短縮.top";
@@ -795,9 +795,8 @@
       ]
     };
 
-    const CHUNK_SIZE = 256 * 1024;               // 256KBチャンク（スループット最適化）
-    const BUFFER_HIGH_WATERMARK = 16 * 1024 * 1024; // 16MB送信バッファ上限
-    const BUFFER_LOW_THRESHOLD = 4 * 1024 * 1024;   // 4MBで送信再開
+    const BUFFER_HIGH_WATERMARK = 1024 * 1024;   // 1MB バッファ上限
+    const BUFFER_LOW_THRESHOLD = 256 * 1024;     // 256KB で送信再開
     const UI_UPDATE_INTERVAL_MS = 100;           // 進捗バー描画の間引き間隔（0.1秒）
 
     let pc = null;
@@ -972,7 +971,7 @@
     }
 
     // =========================================================================
-    // WebRTC ICE収集完了待機ヘルパー
+    // WebRTC ヘルパー（ICE収集完了待機・安全チャンクサイズ・バッファ排出待機）
     // =========================================================================
     function waitForIceGatheringComplete(peerConnection, timeoutMs = 4500) {
       return new Promise((resolve) => {
@@ -993,6 +992,69 @@
           }
         }
         peerConnection.addEventListener("icegatheringstatechange", checkState);
+      });
+    }
+
+    function getSafeChunkSize(peerConnection) {
+      const maxMsg = (peerConnection && peerConnection.sctp && peerConnection.sctp.maxMessageSize)
+        ? peerConnection.sctp.maxMessageSize
+        : 65536;
+      // maxMessageSizeの半分以下（16KB〜64KBの範囲）に収めてSCTP上限超過を確実に回避
+      return Math.max(16 * 1024, Math.min(64 * 1024, Math.floor(maxMsg / 2)));
+    }
+
+    function waitForBufferDrain(channel, lowThreshold) {
+      return new Promise((resolve, reject) => {
+        if (channel.readyState !== "open") {
+          reject(new Error("データチャネルが切断されました"));
+          return;
+        }
+        if (channel.bufferedAmount <= lowThreshold) {
+          resolve();
+          return;
+        }
+
+        let settled = false;
+        const cleanup = () => {
+          channel.removeEventListener("bufferedamountlow", onLow);
+          channel.removeEventListener("close", onClose);
+          channel.removeEventListener("error", onErr);
+          clearInterval(pollTimer);
+        };
+
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        };
+
+        const onLow = () => finish();
+        const onClose = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error("転送中に接続が閉じられました"));
+        };
+        const onErr = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error("データチャネル通信エラーが発生しました"));
+        };
+
+        channel.addEventListener("bufferedamountlow", onLow);
+        channel.addEventListener("close", onClose);
+        channel.addEventListener("error", onErr);
+
+        // イベント取りこぼし対策の30ms監視タイマー
+        const pollTimer = setInterval(() => {
+          if (channel.readyState !== "open") {
+            onClose();
+          } else if (channel.bufferedAmount <= lowThreshold) {
+            finish();
+          }
+        }, 30);
       });
     }
 
@@ -1032,6 +1094,7 @@
       document.getElementById("offerLoading").classList.remove("hidden");
       document.getElementById("offerSharePanel").classList.add("hidden");
       document.getElementById("sendStatusBanner").classList.add("hidden");
+      document.getElementById("connectAnswerBtn").disabled = false;
 
       try {
         if (pc) {
@@ -1124,7 +1187,7 @@
 
     function setupSenderDataChannel(channel) {
       channel.onopen = async () => {
-        showBanner("sendStatusBanner", "P2P直通接続が確立しました！高速ファイル転送を開始します...", "success");
+        showBanner("sendStatusBanner", "P2P直通接続が確立しました！ファイル転送を開始します...", "success");
         await sendAllFilesSequentially();
       };
 
@@ -1134,7 +1197,8 @@
       };
 
       channel.onerror = (e) => {
-        console.error("DataChannel error:", e);
+        const msg = (e && e.error && e.error.message) ? e.error.message : "通信エラー";
+        showBanner("sendStatusBanner", "データチャネルエラー: " + msg, "warn");
       };
     }
 
@@ -1145,81 +1209,86 @@
       const box = document.getElementById("sendTransferBox");
       box.classList.remove("hidden");
 
-      for (let i = 0; i < selectedFiles.length; i++) {
-        const file = selectedFiles[i];
-        await sendSingleFile(file, i + 1, selectedFiles.length);
-      }
+      try {
+        const safeChunkSize = getSafeChunkSize(pc);
 
-      dataChannel.send(JSON.stringify({ type: "all-done" }));
-      isTransferring = false;
-      showBanner("sendStatusBanner", `全 ${selectedFiles.length} ファイルのP2P直接転送が完了しました！`, "success");
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const file = selectedFiles[i];
+          await sendSingleFile(file, i + 1, selectedFiles.length, safeChunkSize);
+        }
+
+        // バッファが空になるまで待ってから完了通知を送信
+        await waitForBufferDrain(dataChannel, 0);
+        dataChannel.send(JSON.stringify({ type: "all-done" }));
+        showBanner("sendStatusBanner", `全 ${selectedFiles.length} ファイルのP2P直接転送が完了しました！`, "success");
+      } catch (err) {
+        showBanner("sendStatusBanner", "送信中断エラー: " + err.message, "warn");
+      } finally {
+        isTransferring = false;
+      }
     }
 
-    function sendSingleFile(file, index, totalCount) {
-      return new Promise(async (resolve, reject) => {
-        try {
-          document.getElementById("sendCurrentFileName").textContent =
-            `[${index}/${totalCount}] ${file.name}`;
+    async function sendSingleFile(file, index, totalCount, chunkSize) {
+      document.getElementById("sendCurrentFileName").textContent =
+        `[${index}/${totalCount}] ${file.name} (${Math.round(chunkSize / 1024)}KB/chunk)`;
 
-          dataChannel.send(JSON.stringify({
-            type: "meta",
-            name: file.name,
-            size: file.size,
-            mime: file.type || "application/octet-stream"
-          }));
+      dataChannel.send(JSON.stringify({
+        type: "meta",
+        name: file.name,
+        size: file.size,
+        mime: file.type || "application/octet-stream"
+      }));
 
-          let offset = 0;
-          const startTime = performance.now();
-          let lastUiTime = 0;
-          dataChannel.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
+      let offset = 0;
+      const startTime = performance.now();
+      let lastUiTime = 0;
+      dataChannel.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
 
-          let nextBufferPromise = offset < file.size
-            ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
-            : null;
+      let nextBufferPromise = offset < file.size
+        ? file.slice(offset, offset + chunkSize).arrayBuffer()
+        : null;
 
-          const pump = async () => {
-            while (offset < file.size && nextBufferPromise) {
-              if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
-                dataChannel.onbufferedamountlow = () => {
-                  dataChannel.onbufferedamountlow = null;
-                  pump();
-                };
-                return;
-              }
-
-              const currentBuf = await nextBufferPromise;
-              offset += currentBuf.byteLength;
-
-              nextBufferPromise = offset < file.size
-                ? file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()
-                : null;
-
-              dataChannel.send(currentBuf);
-
-              const now = performance.now();
-              if (now - lastUiTime >= UI_UPDATE_INTERVAL_MS || offset >= file.size) {
-                lastUiTime = now;
-                updateProgressUI(
-                  "sendProgressFill",
-                  "sendPercentText",
-                  "sendBytesText",
-                  "sendSpeedText",
-                  offset,
-                  file.size,
-                  startTime
-                );
-              }
-            }
-
-            dataChannel.send(JSON.stringify({ type: "eof" }));
-            resolve();
-          };
-
-          await pump();
-        } catch (err) {
-          reject(err);
+      while (offset < file.size && nextBufferPromise) {
+        if (dataChannel.bufferedAmount > BUFFER_HIGH_WATERMARK) {
+          await waitForBufferDrain(dataChannel, BUFFER_LOW_THRESHOLD);
         }
-      });
+
+        const currentBuf = await nextBufferPromise;
+        offset += currentBuf.byteLength;
+
+        nextBufferPromise = offset < file.size
+          ? file.slice(offset, offset + chunkSize).arrayBuffer()
+          : null;
+
+        dataChannel.send(currentBuf);
+
+        const now = performance.now();
+        if (now - lastUiTime >= UI_UPDATE_INTERVAL_MS || offset >= file.size) {
+          lastUiTime = now;
+          const actualSent = Math.max(0, offset - dataChannel.bufferedAmount);
+          updateProgressUI(
+            "sendProgressFill",
+            "sendPercentText",
+            "sendBytesText",
+            "sendSpeedText",
+            actualSent,
+            file.size,
+            startTime
+          );
+        }
+      }
+
+      await waitForBufferDrain(dataChannel, BUFFER_LOW_THRESHOLD);
+      updateProgressUI(
+        "sendProgressFill",
+        "sendPercentText",
+        "sendBytesText",
+        "sendSpeedText",
+        file.size,
+        file.size,
+        startTime
+      );
+      dataChannel.send(JSON.stringify({ type: "eof" }));
     }
 
     // =========================================================================
@@ -1304,6 +1373,11 @@
       channel.onopen = () => {
         showBanner("recvStatusBanner", "P2P直通接続が確立しました！ファイルを受信しています...", "success");
         document.getElementById("recvTransferBox").classList.remove("hidden");
+      };
+
+      channel.onerror = (e) => {
+        const msg = (e && e.error && e.error.message) ? e.error.message : "受信チャネルエラー";
+        showBanner("recvStatusBanner", "受信エラー: " + msg, "warn");
       };
 
       channel.onmessage = (event) => {
